@@ -806,11 +806,13 @@ def ngspice_ac_sweep(
             temp = Path(temp_dir)
             data_path = temp / "ac.dat"
             netlist_path = temp / "ladder.cir"
+            # Relative wrdata paths avoid ngspice's parsing of shell characters
+            # and whitespace in host temporary directory names.
             netlist_path.write_text(
                 ngspice_controlled_netlist(
                     circuit,
                     p,
-                    data_path,
+                    Path(data_path.name),
                     include_load=include_load,
                     instrument_ports=instrument_ports,
                     regulator_source=regulator_source,
@@ -818,7 +820,8 @@ def ngspice_ac_sweep(
                 encoding="utf-8",
             )
             completed = subprocess.run(
-                [ngspice_path, "-b", str(netlist_path)],
+                [ngspice_path, "-b", netlist_path.name],
+                cwd=temp,
                 check=False,
                 capture_output=True,
                 text=True,
@@ -983,13 +986,14 @@ def ngspice_lmfe_source_sweep(
             netlist = lmfe_source_controlled_netlist(
                 circuit,
                 p,
-                output_path,
+                Path(output_path.name),
                 regulator_source=regulator_source,
                 pickup_node=pickup_node,
             )
             netlist_path.write_text(netlist, encoding="utf-8")
             completed = subprocess.run(
-                [ngspice_path, "-b", str(netlist_path)],
+                [ngspice_path, "-b", netlist_path.name],
+                cwd=temp,
                 check=False,
                 capture_output=True,
                 text=True,
@@ -1055,14 +1059,15 @@ def ngspice_lmfe_response_sweep(
             netlist = lmfe_pickup_controlled_netlist(
                 circuit,
                 case_parameters,
-                output_path,
-                input_path,
+                Path(output_path.name),
+                Path(input_path.name),
                 injection=injection,
                 output_capacitance_scale=output_capacitance_scale,
             )
             netlist_path.write_text(netlist, encoding="utf-8")
             completed = subprocess.run(
-                [ngspice_path, "-b", str(netlist_path)],
+                [ngspice_path, "-b", netlist_path.name],
+                cwd=temp,
                 check=False,
                 capture_output=True,
                 text=True,
@@ -1174,10 +1179,11 @@ def ngspice_lmfe_signal_step(circuit: dict[str, float], p: dict[str, Any]) -> di
             temp = Path(temp_dir)
             output_path = temp / "signal-step.dat"
             netlist_path = temp / "lmfe-signal-step.cir"
-            netlist, metadata = lmfe_signal_transient_netlist(circuit, p, output_path)
+            netlist, metadata = lmfe_signal_transient_netlist(circuit, p, Path(output_path.name))
             netlist_path.write_text(netlist, encoding="utf-8")
             completed = subprocess.run(
-                [ngspice_path, "-b", str(netlist_path)],
+                [ngspice_path, "-b", netlist_path.name],
+                cwd=temp,
                 check=False,
                 capture_output=True,
                 text=True,

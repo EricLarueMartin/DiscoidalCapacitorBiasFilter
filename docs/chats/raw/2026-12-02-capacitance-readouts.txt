@@ -1,0 +1,10 @@
+Reconstructed raw collaboration record. Intermediate tool steps omitted.
+
+User:
+why is the stray capacitance listed as not solved?
+
+User:
+this will require running the spice simulation again as well if Cg wasn't solved.
+
+Assistant:
+Verified that the saved ten-plate field result contains the Maxwell matrix already used in ngspice. The slideshow now displays its Cg and stray capacitance even when the optional separate basis diagrams and method comparison are absent.

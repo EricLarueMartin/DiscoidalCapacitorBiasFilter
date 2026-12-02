@@ -1424,6 +1424,7 @@ class FieldBackendTests(unittest.TestCase):
                 self.assertIn('<button class="tab active" type="button" data-view="slides">Slides</button>', index)
                 self.assertIn('<section class="view slides active" id="slides"', index)
                 self.assertIn('src="default-fenicsx-field-dp270.js?', index)
+                self.assertIn('src="prototype-dp270-field.js?', index)
                 self.assertIn('id="slideTocList"', index)
                 self.assertIn('id="bias_source_resistance_mohm"', index)
                 self.assertIn('id="source_cable_length_m"', index)
@@ -1446,6 +1447,17 @@ class FieldBackendTests(unittest.TestCase):
                 self.assertIn('id="slideThermalConductorStudyCanvas"', index)
                 self.assertIn('Soft Metal Helps Only the Bulk-Epoxy Layout', index)
                 self.assertIn('CTE-Matched Metal Trades Tension for Lower Shear', index)
+
+                asset = urllib.request.urlopen(base_url + "/prototype-dp270-field.js", timeout=5).read().decode("utf-8")
+                assignment = "window.DISCOIDAL_BUNDLED_PROTOTYPE_FIELD_RESULT = "
+                bundle = json.loads(asset.split(assignment, 1)[1].strip().removesuffix(";"))
+                result = bundle["result"]
+                self.assertEqual(bundle["settings"]["plate_pairs"], 10)
+                self.assertEqual(bundle["settings"]["tube_id_mm"], 26)
+                self.assertEqual(len(result["field"]), result["grid"]["nr"])
+                self.assertEqual(len(result["potential"][0]), result["grid"]["nz"])
+                self.assertEqual(len(result["capacitance"]["capacitance_network"]["node_ground_pf"]), 10)
+                self.assertGreater(result["capacitance"]["total_pf"], 0)
 
                 app = urllib.request.urlopen(base_url + "/app.js", timeout=5).read().decode("utf-8")
                 self.assertIn('fetch("default.json", { cache: "no-store" })', app)

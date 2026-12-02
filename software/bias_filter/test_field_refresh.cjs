@@ -24,7 +24,7 @@ for(const name of ['clamp','usesDirectStageCapacitance','usesMelfCoreModel','mel
  'maxwellMatrixFromGroundAndMutual','repeatedNetworkForPlateCount','additionalGroundCapacitancePf',
  'normalizedCapacitancePayload','solvedCapacitanceForCurrentDesign','feaCapacitanceForCurrentDesign',
  'feaCapacitanceNetworkForCurrentDesign','circuitWithFeaCapacitances','capacitanceForAdmittance',
- 'spiceCircuitParameters','spiceLadderRequestKey','cachedSpiceLadderResultForCurrentDesign',
+ 'spiceCircuitParameters','spiceNetworkKey','spiceLadderRequestKey','cachedSpiceLadderResultForCurrentDesign',
  'updateCircuitEstimates','refreshSpiceDependentViews','drawSolvedResult']) {
  const start=app.indexOf(`function ${name}(`);assert(start>=0,name);
  vm.runInContext(app.slice(start,app.indexOf('\n}',start)+2),ctx);

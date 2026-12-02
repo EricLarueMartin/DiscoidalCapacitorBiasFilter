@@ -1,0 +1,13 @@
+Reconstructed raw collaboration record. Intermediate tool steps omitted.
+
+User:
+slides still say simulation needed for slides 17-20
+
+User:
+and 28
+
+Assistant:
+Slides 17 and 18 use the matching saved prototype capacitance matrix. When a matching comparison is unavailable, slides 19, 20, and 28 show saved reference studies with their actual geometry identified. The historical RF curves remain separate from the current prototype SPICE and field results.
+
+User:
+looks good, not worried about the thermal model since i'm using 3d printed parts but something for later perhaps. commit and push

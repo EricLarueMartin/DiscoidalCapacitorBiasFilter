@@ -25,9 +25,9 @@ const defaults = {
   melf_metal_fill_factor: 0.5,
   ferrite_conductor_fill_factor: 0,
   input_series_resistance_mohm: 10,
-  output_series_resistance_ohm: 47,
+  output_series_resistance_ohm: 10000000,
   input_series_matches_stage: true,
-  output_series_matches_stage: false,
+  output_series_matches_stage: true,
   bias_source_resistance_mohm: 0.04,
   bias_source_capacitance_nf: 1,
   bias_source_divider_mohm: 300,
@@ -50,26 +50,26 @@ const defaults = {
   noise_supply_noise_pp_mv: 10,
   noise_lab_broadband_rms_mv: 0.05,
   noise_mains_rms_mv: 0.2,
-  noise_cryostat_broadband_rms_mv: 0.05,
-  noise_cryostat_mains_rms_mv: 0.2,
+  noise_cryostat_broadband_rms_mv: 0.0005,
+  noise_cryostat_mains_rms_mv: 0.002,
   noise_mains_frequency_hz: 50,
   noise_fano_factor: DEFAULT_GE_FANO_FACTOR,
-  core_resistance_gohm: 0.03600005,
+  core_resistance_gohm: 0.11,
   core_od_mm: 2.2,
   use_package_core_od: true,
   core_material: "mmb0207_melf",
   ferrite_epsr: 6,
-  core_to_ground_gap_mm: 1.0,
-  hv_to_tube_gap_mm: 1.1,
-  hv_plate_od_mm: 25.8,
-  ground_plate_inner_diameter_mm: 4.2,
-  washer_id_mm: 4.2,
-  washer_od_mm: 25.8,
+  core_to_ground_gap_mm: 2.2,
+  hv_to_tube_gap_mm: 2,
+  hv_plate_od_mm: 22,
+  ground_plate_inner_diameter_mm: 6.6,
+  washer_id_mm: 6.6,
+  washer_od_mm: 22,
   washer_id_mode: "custom",
   washer_od_mode: "custom",
-  ground_plate_od_mm: 28,
-  tube_id_mm: 28,
-  plate_gap_mm: 1.0,
+  ground_plate_od_mm: 26,
+  tube_id_mm: 26,
+  plate_gap_mm: 1.5,
   plate_thickness_mm: 2.0,
   bias_plate_thickness_mm: 2.0,
   ground_plate_thickness_mm: 2.0,
@@ -86,14 +86,15 @@ const defaults = {
   epoxy_material: "three_m_dp270",
   epoxy_cure_schedule: "three_m_dp270:40",
   epoxy_epsr: 3.5,
-  plate_material: "copper",
-  plate_conductivity_log10_s_per_m: Math.log10(5.8e7),
+  plate_material: "custom",
+  plate_conductivity_log10_s_per_m: Math.log10(3.3e5),
+  plate_coating_thickness_mm: 0.05,
   plate_relative_permeability: 1,
   tube_material: "copper",
   tube_conductivity_log10_s_per_m: Math.log10(5.8e7),
   tube_relative_permeability: 1,
   rf_compare_frequency_log10_mhz: 0,
-  plate_pairs: 7,
+  plate_pairs: 10,
   include_ground_tube: true,
   field_solver: "backend_auto",
   mesh_edge_radius_ratio: 0.05,
@@ -106,8 +107,8 @@ const defaults = {
   grid_z_count: 180,
   solver_iterations: 700,
   solver_tolerance_v: 0.01,
-  solve_strategy: "end_repeat_approx",
-  use_repeating_cell_approximation: true,
+  solve_strategy: "mirror_half",
+  use_repeating_cell_approximation: false,
   thermal_min_temperature_c: 20,
   thermal_epoxy_modulus_gpa: 3,
   thermal_restraint_factor: 1,
@@ -426,7 +427,7 @@ const LANGUAGE_STORAGE_KEY = "discoidal-capacitor-bias-filter-language";
 const SUPPORTED_LANGUAGES = new Set(["en", "fr", "de"]);
 
 const LOCALE_LANGUAGES = ["en", "fr", "de"];
-const LOCALE_VERSION = "2026-08-25-modeler-slide-2";
+const LOCALE_VERSION = "2026-12-02-dp270-prototype";
 const TRANSLATIONS = Object.fromEntries(
   LOCALE_LANGUAGES.map((language) => [language, {}])
 );
@@ -2901,27 +2902,31 @@ function parameterKeyDifference(leftKey, rightKey) {
 }
 
 function loadBundledDefaultFieldResult() {
-  const bundle = window.DISCOIDAL_BUNDLED_DEFAULT_FIELD_RESULT;
-  if (
-    !bundle
-    || bundle.format !== "discoidal-capacitor-bias-filter-bundled-field"
-    || bundle.version !== 2
-    || !bundle.settings
-    || !bundle.result
-  ) {
+  const bundles = [
+    window.DISCOIDAL_BUNDLED_PROTOTYPE_FIELD_RESULT,
+    window.DISCOIDAL_BUNDLED_DEFAULT_FIELD_RESULT
+  ].filter((bundle) =>
+    bundle?.format === "discoidal-capacitor-bias-filter-bundled-field"
+    && bundle.version === 2 && bundle.settings && bundle.result
+  );
+  if (!bundles.length) {
     document.documentElement.dataset.defaultFieldResult = "unavailable";
     return false;
   }
 
-  const bundledParameters = settingsWithBuiltInFallback(bundle.settings);
-  const bundledFieldKey = comparableResultParameters(bundledParameters);
   const currentFieldKey = comparableResultParameters(params);
-  const fieldDifference = parameterKeyDifference(bundledFieldKey, currentFieldKey);
-  if (fieldDifference) {
-    document.documentElement.dataset.defaultFieldMismatch = fieldDifference;
+  const candidates = bundles.map((bundle) => {
+    const parameters = settingsWithBuiltInFallback(bundle.settings);
+    const mismatch = parameterKeyDifference(comparableResultParameters(parameters), currentFieldKey);
+    return { bundle, parameters, mismatch };
+  });
+  const match = candidates.find(({ mismatch }) => !mismatch);
+  if (!match) {
+    document.documentElement.dataset.defaultFieldMismatch = candidates[0].mismatch;
     document.documentElement.dataset.defaultFieldResult = "geometry-mismatch";
     return false;
   }
+  const { bundle, parameters: bundledParameters } = match;
   delete document.documentElement.dataset.defaultFieldMismatch;
 
   try {
@@ -2930,8 +2935,16 @@ function loadBundledDefaultFieldResult() {
     captureResultParameters(result, params);
     lastResult = result;
     const spiceKey = spiceLadderRequestKey();
-    if (spiceKey && !parameterKeyDifference(spiceCircuitParameters(bundledParameters), spiceCircuitParameters(params)) && Array.isArray(bundle.spiceLadder?.samples) && bundle.spiceLadder.samples.length) {
-      spiceLadderCache = { key: spiceKey, payload: bundle.spiceLadder };
+    const savedSpice = window.DISCOIDAL_BUNDLED_PROTOTYPE_SPICE_RESULT;
+    const prototypeSpiceMatches = savedSpice?.settings && savedSpice.network
+      && !parameterKeyDifference(
+        spiceCircuitParameters(settingsWithBuiltInFallback(savedSpice.settings)),
+        spiceCircuitParameters(params)
+      )
+      && spiceNetworkKey(savedSpice.network) === spiceNetworkKey(feaCapacitanceNetworkForCurrentDesign());
+    const payload = prototypeSpiceMatches ? savedSpice.result : bundle.spiceLadder;
+    if (spiceKey && !parameterKeyDifference(spiceCircuitParameters(bundledParameters), spiceCircuitParameters(params)) && payload?.samples?.length) {
+      spiceLadderCache = { key: spiceKey, payload };
       spiceLadderPendingKey = null;
       spiceLadderDisabled = false;
       document.documentElement.dataset.defaultSpiceResult = "loaded";
@@ -2939,11 +2952,12 @@ function loadBundledDefaultFieldResult() {
       document.documentElement.dataset.defaultSpiceResult = "unavailable";
       document.documentElement.dataset.defaultSpiceMismatch = parameterKeyDifference(spiceCircuitParameters(bundledParameters), spiceCircuitParameters(params)) || "missing samples";
     }
-    document.documentElement.dataset.defaultFieldResult = "fenicsx-loaded";
+    document.documentElement.dataset.defaultFieldResult = result.solverStatus?.effective === "scikit-fem"
+      ? "prototype-fea-loaded" : "fenicsx-loaded";
     return true;
   } catch (error) {
     document.documentElement.dataset.defaultFieldResult = "invalid";
-    console.warn(`Bundled default FEniCSx result was not loaded: ${error.message}`);
+    console.warn(`Bundled field result was not loaded: ${error.message}`);
     return false;
   }
 }
@@ -3161,6 +3175,9 @@ function formatControlOutput(id, value) {
   }
   if (id === "noise_fano_factor") {
     return Number(value).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  }
+  if (id === "noise_cryostat_broadband_rms_mv" || id === "noise_cryostat_mains_rms_mv") {
+    return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 4 })}${translateText(units[id])}`;
   }
   if (id === "plate_conductivity_log10_s_per_m" || id === "tube_conductivity_log10_s_per_m") {
     return formatConductivity(10 ** value);
@@ -4732,7 +4749,7 @@ function updateCircuitEstimates() {
   document.getElementById("cgMethodComparison").textContent = (
     Number.isFinite(singleBiasCgPf) && Number.isFinite(threeBiasCgPf)
       ? `${formatCapacitance(singleBiasCgPf)} / ${formatCapacitance(threeBiasCgPf)}`
-      : translateText("not solved")
+      : translateText(feaCap ? "cross-check not bundled" : "not solved")
   );
   document.getElementById("cgMethodComparisonDifference").textContent = Number.isFinite(cgDifferenceFraction)
     ? `one bias / corrected three bias; Δ ${(100 * cgDifferenceFraction).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
@@ -4792,7 +4809,11 @@ function updateRfMaterialReadouts() {
   document.getElementById("rfFrequency").textContent = formatFrequency(rf.frequencyHz);
   document.getElementById("plateMaterialSummary").textContent = translateText(rf.plate.material);
   document.getElementById("tubeMaterialSummary").textContent = translateText(rf.tube.material);
-  document.getElementById("plateConductorSummary").innerHTML = `σ ${formatConductivity(rf.plate.conductivity)}, μ<sub>r</sub> ${rf.plate.mur.toLocaleString(undefined, { maximumFractionDigits: 2 })}, δ ${formatLength(rf.plate.skinDepthMm)}`;
+  const coatingThicknessMm = params.plate_material === "custom" ? params.plate_coating_thickness_mm : 0;
+  const coatingSummary = coatingThicknessMm > 0
+    ? `, ${(1000 * coatingThicknessMm).toPrecision(2)} µm shell, ${(1000 / (rf.plate.conductivity * coatingThicknessMm)).toPrecision(3)} Ω/□`
+    : "";
+  document.getElementById("plateConductorSummary").innerHTML = `σ ${formatConductivity(rf.plate.conductivity)}, μ<sub>r</sub> ${rf.plate.mur.toLocaleString(undefined, { maximumFractionDigits: 2 })}, δ ${formatLength(rf.plate.skinDepthMm)}${coatingSummary}`;
   document.getElementById("tubeConductorSummary").innerHTML = `σ ${formatConductivity(rf.tube.conductivity)}, μ<sub>r</sub> ${rf.tube.mur.toLocaleString(undefined, { maximumFractionDigits: 2 })}, δ ${formatLength(rf.tube.skinDepthMm)}`;
   document.getElementById("plate_skin_depth_out").textContent = formatLength(rf.plate.skinDepthMm);
   document.getElementById("tube_skin_depth_out").textContent = formatLength(rf.tube.skinDepthMm);
@@ -6606,7 +6627,9 @@ function drawIntrinsicComparisonSlide(canvas, spiceOnly = false) {
   if (!simulationGraphicReady(canvas)) return;
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const sweep = eqsSweepForCurrentDesign();
+  const reference = canvas.dataset.resultSource === "saved-reference"
+    ? savedSlideReference(canvas.id) : null;
+  const sweep = reference?.data ?? eqsSweepForCurrentDesign();
   const samples = Array.isArray(sweep?.samples) ? sweep.samples : [];
   const validation = sweep?.validation || {};
   const plot = { x0: 88, y0: 72, x1: 815, y1: 492 };
@@ -6737,7 +6760,9 @@ function drawIntrinsicComparisonSlide(canvas, spiceOnly = false) {
     "The source is the first bias plate itself; the output is the final bias plate at infinite impedance."
   ] : [
     "Both curves remove the source resistor, output resistor, cable, detector, and load conductance.",
-    `The continuous MELF cylinder is calibrated to ${(electromagneticCircuitForCurrentDesign().stageResistanceOhm / 1e6).toPrecision(3)} MΩ per stage; the physical helix still requires 3D validation.`
+    reference
+      ? "Both curves use the same saved reference geometry and circuit settings."
+      : `The continuous MELF cylinder is calibrated to ${(electromagneticCircuitForCurrentDesign().stageResistanceOhm / 1e6).toPrecision(3)} MΩ per stage; the physical helix still requires 3D validation.`
   ], 88, 570, 18, "#5b6670", "13px Arial", 965);
 }
 
@@ -7487,10 +7512,10 @@ function drawLegacyCapacitanceExtractionOverviewSlide(canvas) {
     ctx.strokeRect(70, 88, 960, 390);
     ctx.fillStyle = "#17202a";
     ctx.font = "25px Arial";
-    ctx.fillText("Run a matching FEniCSx field solve to load the capacitance model.", 112, 174);
+    ctx.fillText(`Solved bias-to-ground capacitance: ${formatExtractedCapacitance(feaCap?.totalPf)} total`, 112, 174);
     drawWrappedLines(ctx, [
-      "The completed slide uses the normalized full-stack r-z geometry returned by the backend.",
-      "It shows one bias plate at 1 V, every other conductor at 0 V, and the resistive core retained as dielectric."
+      `Bias nodes in stack order: ${nodeGroundPf.map(formatExtractedCapacitance).join(", ")}.`,
+      "The saved Maxwell matrix supplies these values to SPICE. The basis-field diagram and independent method cross-check are unavailable for this solve."
     ], 112, 232, 32, "#5b6670", "19px Arial", 835);
     ctx.fillStyle = "#17202a";
     ctx.font = "21px Arial";
@@ -7660,9 +7685,8 @@ function drawCapacitanceExtractionOverviewSlide(canvas) {
   const feaCapacitance = feaCapacitanceForCurrentDesign();
   const comparison = feaCapacitance?.groundComparison;
 
-  // Repeating-cell solves deliberately omit the additional one- and three-bias
-  // comparison models. In that mode, show the node-resolved Maxwell extraction
-  // from the geometry that was actually solved instead of leaving a stale prompt.
+  // Some bundles omit the separate one- and three-bias comparison models.
+  // Show their solved node-resolved Maxwell extraction instead.
   if (!comparison && feaCapacitance?.network) {
     drawLegacyCapacitanceExtractionOverviewSlide(canvas);
     return;
@@ -7857,7 +7881,9 @@ function drawCgPlateCountComparisonSlide(canvas) {
   if (!simulationGraphicReady(canvas)) return;
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const comparison = feaCapacitanceForCurrentDesign()?.cgMatrixComparison;
+  const comparison = canvas.dataset.resultSource === "saved-reference"
+    ? savedSlideReference(canvas.id).data
+    : feaCapacitanceForCurrentDesign()?.cgMatrixComparison;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#fffdf8";
@@ -8167,7 +8193,7 @@ function drawCparExtractionSlide(canvas) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#17202a";
   ctx.font = "22px Arial";
-  ctx.fillText("FEniCSx capacitance-matrix model: solved region and boundary potentials", 56, 42);
+  ctx.fillText("Capacitance matrix and boundary potentials", 56, 42);
 
   if (!components || states.length !== 3) {
     ctx.fillStyle = "#f5f2ea";
@@ -8176,11 +8202,14 @@ function drawCparExtractionSlide(canvas) {
     ctx.strokeRect(70, 92, 960, 330);
     ctx.fillStyle = "#17202a";
     ctx.font = "25px Arial";
-    ctx.fillText("Run a matching FEniCSx field solve to load the capacitance matrix.", 112, 180);
+    ctx.fillText(`Solved adjacent Cpar: ${formatExtractedCapacitance(feaPf)} average`, 112, 160);
+    const transfer = feaCap?.network?.mutual_pf_matrix ?? feaCap?.network?.mutualPfMatrix;
+    const pairs = transfer?.slice(0, -1).map((row, index) => row[index + 1]) ?? [];
     drawWrappedLines(ctx, [
-      "This slide intentionally does not rebuild the capacitance geometry from the browser controls.",
-      "After a solve it displays the normalized full-stack model, dielectric core, two solved unit basis states, and their reconstructed sum returned by the backend."
-    ], 112, 232, 30, "#5b6670", "19px Arial", 835);
+      `Total bias-to-ground Cg: ${formatExtractedCapacitance(feaCap?.totalPf)}.`,
+      ...(pairs.length ? [`Adjacent pairs in stack order: ${pairs.map(formatExtractedCapacitance).join(", ")}.`] : []),
+      "The saved result contains the Maxwell matrix. The separate basis-field diagrams are unavailable for this solve."
+    ], 112, 210, 30, "#5b6670", "19px Arial", 835);
     ctx.fillStyle = "#5b6670";
     ctx.font = "17px Arial";
     ctx.fillText(`Analytic axial estimate for the current controls: ${formatCapacitance(analyticPf)}`, 112, 370);
@@ -8476,11 +8505,16 @@ function feaCapacitanceNetworkForCurrentDesign() {
 function spiceLadderRequestKey() {
   const network = feaCapacitanceNetworkForCurrentDesign();
   if (!network) return null;
+  return `${spiceCircuitParameters(params)}|addedCg=${additionalGroundCapacitancePf(params)}|${spiceNetworkKey(network)}`;
+}
+
+function spiceNetworkKey(network) {
+  if (!network) return null;
   const nodeGround = network.node_ground_pf ?? network.nodeGroundPf ?? [];
   const mutual = network.mutual_pf_matrix ?? network.mutualPfMatrix ?? [];
   const electricalGround = network.electrical_node_ground_pf ?? network.electricalNodeGroundPf ?? [];
   const electricalMutual = network.electrical_mutual_pf_matrix ?? network.electricalMutualPfMatrix ?? [];
-  return `${spiceCircuitParameters(params)}|addedCg=${additionalGroundCapacitancePf(params)}|${JSON.stringify([nodeGround, mutual, electricalGround, electricalMutual])}`;
+  return JSON.stringify([nodeGround, mutual, electricalGround, electricalMutual]);
 }
 
 function cachedSpiceLadderResultForCurrentDesign() {
@@ -10764,6 +10798,7 @@ function drawMaxFieldMarker(ctx, m, result, radius = 9) {
 
 function resultSolverLabel(result) {
   const effective = result.solverStatus?.effective || result.solver;
+  if (effective === "scikit-fem") return "Saved prototype FEA";
   if (effective === "fenicsx") return "Backend FEniCSx";
   if (effective === "fd") return "Backend adaptive FD";
   if (result.source === "js-local") return result.adaptive?.enabled ? "Browser JS adaptive" : "Browser JS";
@@ -10808,7 +10843,7 @@ function currentSolvedResultForSlides() {
       blurb: reusedPlateClasses
         ? `Reusing solved end and interior FEniCSx classes from ${solvedPlateCount} plates to reconstruct the ${currentPlateCount}-plate repeated-cell capacitance network.`
         : bundledDefault
-        ? `Displaying the bundled FEniCSx field result for this exact default geometry: ${resultSolverLabel(lastResult)}.`
+        ? `Displaying the bundled field result for this exact default geometry: ${resultSolverLabel(lastResult)}.`
         : `Displaying the last solved field result for this exact design: ${resultSolverLabel(lastResult)}.`
     };
   }
@@ -11175,7 +11210,9 @@ function drawFullWaveSlide(canvas) {
   if (!simulationGraphicReady(canvas)) return;
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const result = fullWaveResultForCurrentDesign();
+  const reference = canvas.dataset.resultSource === "saved-reference"
+    ? savedSlideReference(canvas.id) : null;
+  const result = reference?.data ?? fullWaveResultForCurrentDesign();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#fffdf8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -11259,13 +11296,13 @@ function drawFullWaveSlide(canvas) {
   const allCurve = [...eqsCurve, ...meepCurve];
   const fMin = 50;
   const fMax = meepCurve.at(-1)?.frequency || overlapFrequency;
-  const ladderPrediction = coupledModePredictions(
+  const ladderPrediction = reference ? null : coupledModePredictions(
     electromagneticCircuitForCurrentDesign(),
     params,
     1e6,
     fMax
   );
-  const ladderModes = ladderPrediction.modes
+  const ladderModes = (ladderPrediction?.modes ?? [])
     .filter((mode) => mode.naturalFrequencyHz >= fMin && mode.naturalFrequencyHz <= fMax)
     .slice(0, 4);
   const loadedLadderModes = ladderModes.filter((mode) => (
@@ -11431,7 +11468,8 @@ function drawFullWaveSlide(canvas) {
   }
 
   const panelX = 825;
-  const eqsValidationDifference = Number(eqsSweepForCurrentDesign()?.validation?.maxLumpedComparisonDifferenceDb);
+  const eqsValidationDifference = reference
+    ? NaN : Number(eqsSweepForCurrentDesign()?.validation?.maxLumpedComparisonDifferenceDb);
   ctx.fillStyle = "#17202a";
   ctx.font = "bold 20px Arial";
   ctx.textAlign = "left";
@@ -11442,8 +11480,8 @@ function drawFullWaveSlide(canvas) {
     ["Handoff check", `${formatFrequency(overlapFrequency)}; ${Number.isFinite(handoffResidual) ? `${handoffResidual >= 0 ? "+" : ""}${handoffResidual.toFixed(2)} dB` : "no shared point"}`],
     ["Overlap status", overlapValidated ? "consistent within 2 dB" : "handoff not validated"],
     ["MEEP convergence", `${meepRaw.length}/${meepSamples.length}${failedMeep.length ? `; excludes ${failedMeep.map((sample) => formatFrequency(sample.frequency_hz)).join(", ")}` : "; all converged"}`],
-    ["Low-loss ladder f0", ladderModes.length ? ladderModes.slice(0, 2).map((mode) => formatFrequency(mode.naturalFrequencyHz)).join(" / ") : "not found"],
-    ["Predicted loaded peaks", loadedLadderModes.length ? loadedLadderModes.slice(0, 2).map((mode) => formatFrequency(mode.loadedPeakFrequencyHz)).join(" / ") : "none; overdamped"],
+    ["Low-loss ladder f0", ladderModes.length ? ladderModes.slice(0, 2).map((mode) => formatFrequency(mode.naturalFrequencyHz)).join(" / ") : reference ? "not overlaid" : "not found"],
+    ["Predicted loaded peaks", loadedLadderModes.length ? loadedLadderModes.slice(0, 2).map((mode) => formatFrequency(mode.loadedPeakFrequencyHz)).join(" / ") : reference ? "not overlaid" : "none; overdamped"],
     [result.resonance_verification?.enabled ? "First verified mode" : "First coarse bracket", resonance ? formatFrequency(resonance.frequency) : "not bracketed"],
     ["ADC Nyquist", "31.25 MHz"]
   ];
@@ -11462,18 +11500,22 @@ function drawFullWaveSlide(canvas) {
   ctx.fillRect(panelX, 476, 24, 5);
   ctx.fillStyle = "#17202a";
   ctx.font = "13px Arial";
-  ctx.fillText("EQS field limit / low-loss f0", panelX + 34, 482);
+  ctx.fillText(reference ? "EQS field limit" : "EQS field limit / low-loss f0", panelX + 34, 482);
   ctx.fillStyle = "#b73e3e";
   ctx.fillRect(panelX, 500, 24, 5);
   ctx.fillStyle = "#17202a";
   ctx.fillText("MEEP, lower-point normalized", panelX + 34, 506);
-  ctx.fillStyle = "#7354a3";
-  ctx.fillRect(panelX, 524, 24, 5);
-  ctx.fillStyle = "#17202a";
-  ctx.fillText("RLC-predicted loaded fpeak", panelX + 34, 530);
+  if (!reference) {
+    ctx.fillStyle = "#7354a3";
+    ctx.fillRect(panelX, 524, 24, 5);
+    ctx.fillStyle = "#17202a";
+    ctx.fillText("RLC-predicted loaded fpeak", panelX + 34, 530);
+  }
   drawWrappedLines(ctx, [
     "The point after the candidate peak remains visible; a mode is labeled only when lower solved points exist on both sides.",
-    "Low-loss ladder f0 is converted with fpeak = f0 sqrt(1 - 2 zeta^2); overdamped modes have no predicted amplitude peak.",
+    reference
+      ? "The archived plot omits the active Designer's ladder predictions."
+      : "Low-loss ladder f0 is converted with fpeak = f0 sqrt(1 - 2 zeta^2); overdamped modes have no predicted amplitude peak.",
     "Negative attenuation is voltage-noise resonance, not passive power gain."
   ], 78, 536, 18, "#5b6670", "12px Arial", 985);
 }
@@ -11628,7 +11670,7 @@ const SLIDE_REFERENCE_GRAPHICS = Object.freeze({
   slideCgValidationHistoryCanvas: "Saved validation history",
   slideAluminaThermalStudyCanvas: "Saved alumina-insert thermal comparison",
   slideThermalConductorStudyCanvas: "Saved conductor-material thermal comparison",
-  slidePrototypeGeometryCanvas: "Saved 28 mm default reference geometry",
+  slidePrototypeGeometryCanvas: "26 mm DP270 prototype reference geometry",
   slidePrototypePerformanceCanvas: "Analytical earlier prototype comparison"
 });
 const SLIDE_ANALYTICAL_GRAPHICS = Object.freeze([
@@ -11654,7 +11696,10 @@ function eqsResultKey(p) {
 }
 
 function intrinsicLumpedTransferDb(frequencyHz, network, stageResistanceOhm) {
-  const caps = network?.maxwell_pf_matrix;
+  const ground = network?.node_ground_pf ?? network?.nodeGroundPf;
+  const mutual = network?.mutual_pf_matrix ?? network?.mutualPfMatrix;
+  const caps = network?.maxwell_pf_matrix ?? network?.maxwellPfMatrix
+    ?? (ground?.length && mutual?.length ? maxwellMatrixFromGroundAndMutual(ground, mutual) : null);
   if (!caps?.length || !(stageResistanceOhm > 0)) return NaN;
   if (caps.length === 1) return 0;
   const n = caps.length;
@@ -11704,11 +11749,59 @@ function missingSlideSimulations(requirements) {
   return requirements.filter((name) => !available[name]);
 }
 
+function savedSlideReference(canvasId) {
+  if (canvasId === "slideEqsCanvas") {
+    const sweep = window.DISCOIDAL_DEFAULT_EQS_SWEEP;
+    if (sweep?.settings && sweep.samples?.length) {
+      return {
+        data: sweep,
+        label: `Saved EQS comparison · ${sweep.settings.plate_pairs} bias plates, ${sweep.settings.tube_id_mm} mm tube ID. A matching EQS sweep for the active design is unavailable.`
+      };
+    }
+  }
+  if (canvasId === "slideFullWaveCanvas") {
+    const sweep = window.DISCOIDAL_DEFAULT_FULL_WAVE;
+    if (sweep?.settings && sweep.result?.samples?.length && sweep.result.eqs_samples?.length) {
+      return {
+        data: sweep.result,
+        label: `Saved full-wave diagnostic · ${sweep.settings.plate_pairs} bias plates, ${sweep.settings.tube_id_mm} mm tube ID. A matching full-wave sweep for the active design is unavailable.`
+      };
+    }
+  }
+  if (canvasId === "slideCgPlateCountComparisonCanvas") {
+    const field = window.DISCOIDAL_BUNDLED_DEFAULT_FIELD_RESULT;
+    const comparison = normalizedCapacitancePayload(field?.result?.capacitance)?.cgMatrixComparison;
+    if (field?.settings && comparison) {
+      return {
+        data: comparison,
+        label: `Saved two- and three-plate comparison · ${field.settings.tube_id_mm} mm tube ID. The comparison uses the saved reference geometry.`
+      };
+    }
+  }
+  return null;
+}
+
 function simulationGraphicReady(canvas) {
   if (!canvas) return false;
   const requirements = SLIDE_SIMULATION_REQUIREMENTS[canvas.id];
   if (!requirements) return true;
-  const missing = missingSlideSimulations(requirements);
+  let missing = missingSlideSimulations(requirements);
+  const reference = missing.length ? savedSlideReference(canvas.id) : null;
+  if (reference) missing = [];
+
+  const referenceId = `${canvas.id}SavedReference`;
+  let referenceNote = document.getElementById(referenceId);
+  if (reference && !referenceNote) {
+    referenceNote = document.createElement("p");
+    referenceNote.id = referenceId;
+    referenceNote.className = "simulation-reference";
+    canvas.before(referenceNote);
+  }
+  if (referenceNote) {
+    referenceNote.hidden = !reference;
+    if (reference) referenceNote.textContent = reference.label;
+  }
+  canvas.dataset.resultSource = reference ? "saved-reference" : missing.length ? "missing" : "current";
   canvas.dataset.simulationMissing = missing.join(",");
   canvas.hidden = missing.length > 0;
   let notice = document.getElementById(`${canvas.id}SimulationNotice`);
@@ -11755,7 +11848,9 @@ function drawSlideGraphics() {
   const thermalText = document.getElementById("thermalSlideResult");
   if (thermalText) thermalText.textContent = thermal
     ? `Current ${thermal.parameters.plate_pairs}-plate FEA: P99 tension ${thermal.epoxy_principal_tensile_stress_mpa.p99.toFixed(2)} MPa; raw corner peak ${thermal.epoxy_principal_tensile_stress_mpa.raw_max.toFixed(2)} MPa. Corner peaks are mesh-sensitive; no DP270 bulk tensile safety margin is assigned.`
-    : "Thermal FEA is needed for the current settings. No current stress result is displayed.";
+    : params.plate_material === "custom" && params.plate_coating_thickness_mm > 0
+      ? "Thermal FEA for the coated plastic electrodes needs mechanical properties for the plastic and coating."
+      : "Thermal FEA is needed for the current settings. No current stress result is displayed.";
   const slideCad = document.getElementById("slideCadCanvas");
   if (!slideCad) return;
   const slideView = { ...defaultCadView, zoom: 1.16, panY: 10 };
@@ -12058,21 +12153,23 @@ function drawPrototypeGeometrySlide(canvas) {
   ctx.fillStyle = "#17202a";
   ctx.font = "23px Arial";
   ctx.fillText("MELF radial envelope", 70, 58);
-  drawRing(30, 28, "rgba(85, 122, 56, 0.24)", "#557a38", 3);
-  drawRing(25.8, 4.2, "rgba(214, 183, 93, 0.55)", "#a7862e", 3);
+  const { tube_id_mm: tubeId, tube_wall_thickness_mm: tubeWall, hv_plate_od_mm: biasOd,
+    ground_plate_inner_diameter_mm: groundId, core_od_mm: coreOd } = reference;
+  drawRing(tubeId + 2 * tubeWall, tubeId, "rgba(85, 122, 56, 0.24)", "#557a38", 3);
+  drawRing(biasOd, groundId, "rgba(214, 183, 93, 0.55)", "#a7862e", 3);
 
   ctx.save();
   ctx.strokeStyle = "#557a38";
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 7]);
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radiusPx(4.2), 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radiusPx(groundId), 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
   ctx.fillStyle = "rgba(183, 62, 62, 0.78)";
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radiusPx(2.2), 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radiusPx(coreOd), 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#1f6f78";
   ctx.lineWidth = 3;
@@ -12080,14 +12177,14 @@ function drawPrototypeGeometrySlide(canvas) {
   ctx.strokeStyle = "#b73e3e";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radiusPx(2.2), 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radiusPx(coreOd), 0, Math.PI * 2);
   ctx.stroke();
 
   const radialLabels = [
-    { x: 76, y: 92, color: "#557a38", label: "Ground tube ID 28.0 mm" },
-    { x: 300, y: 92, color: "#a7862e", label: "Epoxy to bias OD 25.8 mm" },
-    { x: 76, y: 520, color: "#a7862e", label: "Epoxy from ground ID 4.2 mm" },
-    { x: 300, y: 520, color: "#557a38", label: "Ground minimum ID 4.2 mm" }
+    { x: 76, y: 92, color: "#557a38", label: `Ground tube ID ${tubeId} mm` },
+    { x: 300, y: 92, color: "#a7862e", label: `Bias plate OD ${biasOd} mm` },
+    { x: 76, y: 520, color: "#a7862e", label: "DP270 overlap annulus" },
+    { x: 300, y: 520, color: "#557a38", label: `Ground plate ID ${groundId} mm` }
   ];
   radialLabels.forEach((entry) => {
     ctx.strokeStyle = entry.color;
@@ -12103,7 +12200,7 @@ function drawPrototypeGeometrySlide(canvas) {
 
   ctx.fillStyle = "#b73e3e";
   ctx.font = "16px Arial";
-  ctx.fillText("2.2 mm MELF core path", 180, 574);
+  ctx.fillText(`${coreOd} mm MELF core path`, 180, 574);
 
   const panelX = 650;
   ctx.fillStyle = "#17202a";
@@ -12111,12 +12208,12 @@ function drawPrototypeGeometrySlide(canvas) {
   ctx.fillText("MELF reference dimensions", panelX, 58);
 
   const rows = [
-    ["Epoxy gap", "1.0 mm", "continuous dielectric"],
-    ["Copper plates", "2.0 mm", "1.0 mm edge radius"],
-    ["MELF radial gap", "1.00 mm", "(4.2 - 2.2) / 2"],
-    ["Bias-to-shell gap", "1.10 mm", "(28.0 - 25.8) / 2"],
-    ["One washer C", formatCapacitance(pairCapPf), "analytic overlap"],
-    ["Node shunt C", formatCapacitance(shuntCapPf), "two washers"]
+    ["Epoxy gap", formatLength(reference.plate_gap_mm), "DP270"],
+    ["Coated plates", formatLength(reference.bias_plate_thickness_mm), "1.0 mm edge radius"],
+    ["MELF radial gap", formatLength((groundId - coreOd) / 2), "centered"],
+    ["Bias-to-tube gap", formatLength((tubeId - biasOd) / 2), "centered"],
+    ["One gap capacitance", formatCapacitance(pairCapPf), "analytical overlap"],
+    ["Node shunt capacitance", formatCapacitance(shuntCapPf), "analytical overlap, two gaps"]
   ];
   rows.forEach((row, index) => {
     const y = 94 + index * 70;
@@ -12137,7 +12234,9 @@ function drawPrototypeGeometrySlide(canvas) {
   });
 
   drawWrappedLines(ctx, [
-    "DP270 at 6 kV: refined peak margin 4.25x; 4.12x with a 3% field allowance. Diameters selected on a 0.2 mm grid."
+    "Centered FEA gives 18.63 pF per interior bias node.",
+    "Loaded bias attenuation at 50 Hz is 33.4 dB.",
+    "A radial offset reduces the minimum clearance by the amount of the offset."
   ], panelX, 535, 22, "#5b6670", "16px Arial", 390);
 }
 
@@ -13428,7 +13527,9 @@ function drawSolvedResult(result) {
   updateCircuitEstimates();
   const jsModelLabel = result.adaptive?.enabled ? "JS adaptive" : "JS fallback";
   const solverEffective = result.solverStatus?.effective;
-  const backendModelLabel = solverEffective === "fenicsx"
+  const backendModelLabel = solverEffective === "scikit-fem"
+    ? "Saved prototype FEA"
+    : solverEffective === "fenicsx"
     ? "Backend FEniCSx"
     : result.adaptive?.enabled
       ? "Backend adaptive FD"

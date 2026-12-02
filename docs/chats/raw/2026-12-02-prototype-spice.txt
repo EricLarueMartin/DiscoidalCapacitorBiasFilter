@@ -1,0 +1,7 @@
+Reconstructed raw collaboration record. Intermediate tool steps omitted.
+
+User:
+run the spice simulation too
+
+Assistant:
+Ran ngspice 47 with the saved ten-plate prototype capacitance matrix and bundled the results for static loading. The 50 Hz regulator-to-detector bias attenuation was 33.37 dB. With the updated cryostat settings, the slideshow predicts 39.6 eV RMS of supply and cable noise after shaping, including 19.3 eV RMS from cryostat pickup. Changes are local for review.

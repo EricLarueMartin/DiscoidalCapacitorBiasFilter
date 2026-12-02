@@ -14,9 +14,11 @@ converting the residual through `Q = Cdet V`. The defaults use public LEGEND
 anchors but remain assumptions until the production DSP configuration and
 measured input-referred spectra are supplied.
 
-The deck can be opened directly from `web/index.html`; its committed default-geometry FEniCSx field, exact capacitance extraction, ngspice sweep, and axisymmetric MEEP full-wave sweep are loaded through relative classic-script links that work under both `file://` and GitHub Pages. The optional installation-local `default.json` still requires HTTP. To test that file too, serve `web/` over HTTP—for example, run `python -m http.server 8000` there and open `http://localhost:8000/`. New backend FEA, SPICE, thermal, full-wave, and artifact features still require the project server.
+The deck can be opened directly from `web/index.html`. The built-in Designer starts with the ten-plate DP270 prototype and loads its bundled field, potential, and capacitance on both GitHub Pages and local file opens with matching settings. The [prototype notes](../docs/knowledge/dp270-ten-plate-prototype.md) describe the centered field and circuit screening. Regenerate the static asset with `python software/bias_filter/build_prototype_field_bundle.py` from the repo root in an environment with Gmsh, scikit-fem, SciPy, and NumPy. Earlier solver bundles remain available for matching settings. The optional installation-local `default.json` requires HTTP, and new backend solves require the project server.
 
 Each deployment may put an untracked `default.json` beside `index.html`. At startup the page loads that file when present, using the same format accepted by **Import JSON**; otherwise it uses the built-in defaults. Choose settings in the Designer and use **Download default.json**, then copy the downloaded file beside `index.html` on that installation and reload. `default.json` is deliberately ignored by Git so one deployment's default does not change another's. **Reset** returns to the loaded installation default.
+
+Regenerate the prototype's static SPICE results after updating the field asset by running `python software/bias_filter/build_prototype_spice_bundle.py` with `ngspice` on PATH. The presentation loads the saved sweep and LMFE results only when the circuit settings and field-derived capacitance matrix match.
 
 The engineering backup section includes the checked-in 1050-O aluminum and
 annealed-copper thermal comparison. Aluminum modestly reduces bulk-epoxy

@@ -53,15 +53,16 @@ class FullWaveBundleTests(unittest.TestCase):
 class ElectricalBundleTests(unittest.TestCase):
     def test_rejects_spice_from_a_different_capacitance_network(self):
         settings = bundles.read_json(bundles.ROOT / "hardware/geometry/default-parameters.json")
+        stages = settings["plate_pairs"]
         field = {"parameters": settings, "maxField": 7000,
-                 "capacitance": {"capacitance_network": {"node_ground_pf": [30] * 7,
-                                   "mutual_pf_matrix": [[0] * 7 for _ in range(7)]}}}
-        spice = {"parameters": normalize_parameters(dict(settings)), "circuit": {"geometricShuntCapPfByNode": [30] * 7,
-                                                   "mutualCapPfMatrix": [[0] * 7 for _ in range(7)]}}
+                 "capacitance": {"capacitance_network": {"node_ground_pf": [30] * stages,
+                                   "mutual_pf_matrix": [[0] * stages for _ in range(stages)]}}}
+        spice = {"parameters": normalize_parameters(dict(settings)), "circuit": {"geometricShuntCapPfByNode": [30] * stages,
+                                                   "mutualCapPfMatrix": [[0] * stages for _ in range(stages)]}}
         args = argparse.Namespace(field_job=Path("field.json"), spice=Path("spice.json"), electrical_only=True)
         with patch.object(bundles, "read_json", side_effect=[settings, field, spice]), patch.object(bundles, "write_bundle") as write:
             bundles.build(args)
-            self.assertEqual(write.call_args.args[2]["result"]["parameters"]["plate_pairs"], 7)
+            self.assertEqual(write.call_args.args[2]["result"]["parameters"]["plate_pairs"], stages)
         spice["circuit"]["geometricShuntCapPfByNode"][3] = 31
         with patch.object(bundles, "read_json", side_effect=[settings, field, spice]), patch.object(bundles, "write_bundle") as write:
             with self.assertRaisesRegex(ValueError, "SPICE capacitances do not match"):

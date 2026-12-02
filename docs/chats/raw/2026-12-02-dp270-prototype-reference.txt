@@ -1,0 +1,13 @@
+Reconstructed raw collaboration record. Intermediate tool steps omitted.
+
+User:
+I'm prototyping this now. I'm using DP270 as the epoxy and MELF0207 10Mohm resistors including for input and output. 10 bias plates. 2 mm thick plates for ground and bias with 1mm radius edges and with 1.5 mm gaps between plates (washer thickness). Ground tube ID is 26mm, the MELF0207 are 2.2 mm. Gap bias to ground tube is 2 mm, ID on ground plates is 6.6 mm making that gap core to ground slightly over 2mm if it's perfectly centered but leaving a little room to be off center is why I added more. I'm using plates plastic parts for the electrodes and filling it, so only rigid part during curing is the SHV connector pin and the MELF0207 resistors. Prototype is 10M resistors as that highest I could find in stock, but I can special order larger. Conductivity for coating is 3.3e5 S/m though it's just for a 50 um shell. Update the reference design, calculate the results, and I'll review before publishing to GitHub.
+
+User:
+I suspect my noise is a bit high. What's a typical lab environment noise level for 50 Hz (in Europe to power line frequency) for RG-58 in a cable tray?
+
+User:
+Spawn a subagent to figure that out and get back to the model changes.
+
+Assistant:
+Updated the local web slideshow and model defaults for the ten-plate prototype. Recorded the results and boundaries of the model in docs/knowledge/dp270-ten-plate-prototype.md. The finest field mesh gave about 6.4 kV/mm and the calculated source-to-detector-bias attenuation was 33.4 dB at 50 Hz. The RG-58 research found no transferable typical level. The existing 0.20 mV RMS setting corresponds to approximately 1.5 mA RMS of shield current in the ten-metre reference example. The changes are pending local review.

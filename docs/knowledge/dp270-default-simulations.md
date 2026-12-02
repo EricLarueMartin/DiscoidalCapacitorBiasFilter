@@ -1,5 +1,7 @@
 # DP270 default regeneration — 2026-09-22
 
+This note records the September study. The December reference dimensions and calculations are in [26 mm DP270 prototype](dp270-ten-plate-prototype.md).
+
 The active default is three bias plates, 2 mm copper, 1 mm continuous DP270 gaps (εr=3.5), no distinct alumina washer, the existing 2.2 mm MELF core proxy, 10 MΩ stage/input resistance and 47 Ω output resistor. CAEN source network is 40 kΩ feeding 1 nF ∥ 300 MΩ before the 10 m input cable.
 
 `software/bias_filter/run_dp270_default.py` regenerates electrostatic FEniCSx, ngspice/LMFE, thermal FEA, EQS and MEEP outputs. DP270 artifacts have `dp270` filenames; prior CAT23LV/CAT11 outputs retain their historical identities. Bundling verifies epoxy and geometry provenance as well as plate count and CAEN parameters.

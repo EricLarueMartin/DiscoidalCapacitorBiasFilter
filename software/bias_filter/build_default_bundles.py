@@ -201,7 +201,7 @@ def build(args: argparse.Namespace) -> None:
         }
     spice = read_json(args.spice)
     if args.electrical_only:
-        # Refresh the default seven-plate field/SPICE pair independently of
+        # Refresh the default field/SPICE pair independently of
         # historical EQS mesh-comparison fixtures and the RF sweep.
         for label, payload in (("field", field), ("SPICE", spice)):
             for key in ("plate_pairs", "epoxy_material", "epoxy_epsr", "washer_material", "washer_epsr",
